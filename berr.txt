@@ -1,0 +1,68 @@
+getgenv().AntiGrabFriend = { Enabled = false, Whitelist = {}, Connection = nil }
+local AGF = getgenv().AntiGrabFriend
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+
+local function ForceReleaseFriend(friendPlayer, grabberName)
+    if not friendPlayer or not friendPlayer.Character then return end
+    local friendChar = friendPlayer.Character
+    local friendHRP = friendChar:FindFirstChild("HumanoidRootPart")
+    local friendHum = friendChar:FindFirstChildOfClass("Humanoid")
+    local charEvents = game:GetService("ReplicatedStorage"):FindFirstChild("CharacterEvents")
+    
+    if charEvents then
+        local struggle = charEvents:FindFirstChild("Struggle")
+        local ragdoll = charEvents:FindFirstChild("RagdollRemote")
+        if struggle then pcall(function() struggle:FireServer(friendPlayer) end) end
+        if ragdoll and friendHRP then pcall(function() ragdoll:FireServer(friendHRP, 0) end) end
+    end
+    
+    if friendHum then
+        pcall(function() friendHum:ChangeState(Enum.HumanoidStateType.GettingUp) friendHum.PlatformStand = false end)
+    end
+
+    if grabberName then
+        local grabber = Players:FindFirstChild(grabberName)
+        if grabber and grabber.Character then
+            local grabberHRP = grabber.Character:FindFirstChild("HumanoidRootPart")
+            local grabberHum = grabber.Character:FindFirstChildOfClass("Humanoid")
+            if grabberHRP then
+                pcall(function()
+                    local bv = Instance.new("BodyVelocity", grabberHRP)
+                    bv.Velocity = Vector3.new(0, 150, 0)
+                    bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+                    game:GetService("Debris"):AddItem(bv, 0.3)
+                end)
+                if grabberHum then pcall(function() grabberHum:TakeDamage(100) end) end
+            end
+        end
+    end
+end
+
+function AGF.Start()
+    if AGF.Connection then AGF.Connection:Disconnect() end
+    AGF.Enabled = true
+    AGF.Connection = RunService.Heartbeat:Connect(function()
+        if not AGF.Enabled then return end
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and AGF.Whitelist[plr.Name] then
+                local char = plr.Character
+                if char then
+                    local head = char:FindFirstChild("Head")
+                    if head and head:FindFirstChild("PartOwner") then
+                        local grabberName = tostring(head.PartOwner.Value)
+                        if grabberName ~= "" and grabberName ~= plr.Name and grabberName ~= LocalPlayer.Name then
+                            task.spawn(function() ForceReleaseFriend(plr, grabberName) end)
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end
+
+function AGF.Stop()
+    AGF.Enabled = false
+    if AGF.Connection then AGF.Connection:Disconnect() AGF.Connection = nil end
+end
